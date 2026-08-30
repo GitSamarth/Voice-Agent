@@ -1,4 +1,3 @@
-##Responsibility:Initialize and run the voice AI agent.
 from audio.recorder import AudioRecorder
 from audio.player import AudioPlayer
 
@@ -6,6 +5,7 @@ from stt.whisper import WhisperSTT
 from llm.groq_client import GroqLLM
 from tts.piper import PiperTTS
 from agent.agent import VoiceAgent
+from agent.memory import ConversationMemory
 
 from pysilero_vad import SileroVoiceActivityDetector
 from vad.detector import VADDetector
@@ -73,6 +73,14 @@ def main() -> None:
     player = AudioPlayer()
 
     # -------------------------
+    # Conversation Memory
+    # -------------------------
+
+    memory = ConversationMemory(
+        max_messages=10
+    )
+
+    # -------------------------
     # Voice Agent
     # -------------------------
 
@@ -82,9 +90,13 @@ def main() -> None:
         llm=llm,
         tts=tts,
         player=player,
+        memory=memory,
     )
 
-    agent.run_once()
+    while True:
+        if not agent.run_once():
+            print("Conversation ended.")
+            break
 
 
 if __name__ == "__main__":

@@ -1,4 +1,6 @@
-##Responsibility:Send text to GPT-OSS-20B and return the response.
+##Responsibility:
+##Send text to GPT-OSS-20B and return the response.
+
 import os
 
 from dotenv import load_dotenv
@@ -29,7 +31,11 @@ class GroqLLM:
             "for spoken conversation."
         )
 
-    def generate(self, text: str) -> str:
+    def generate(
+        self,
+        messages: list[dict[str, str]],
+    ) -> str:
+
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[
@@ -37,16 +43,15 @@ class GroqLLM:
                     "role": "system",
                     "content": self.system_prompt,
                 },
-                {
-                    "role": "user",
-                    "content": text,
-                },
+                *messages,
             ],
         )
 
         answer = response.choices[0].message.content
 
         if not answer:
-            raise RuntimeError("LLM returned an empty response.")
+            raise RuntimeError(
+                "LLM returned an empty response."
+            )
 
         return answer.strip()

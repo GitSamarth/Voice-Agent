@@ -51,7 +51,7 @@ class AudioRecorder:
             / (frame_duration_ms / 1000)
         )
 
-    def record(self) -> str:
+    def record(self) -> str|None:
         print("\nListening...")
         print("Speak now...")
 
@@ -131,9 +131,8 @@ class AudioRecorder:
                     break
 
         if not recorded_frames:
-            raise RuntimeError(
-                "No speech detected."
-            )
+            print("No speech detected. Ending conversation.")
+            return None
 
         audio_data = np.concatenate(
             recorded_frames,
