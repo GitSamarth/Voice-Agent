@@ -28,7 +28,13 @@ class GroqLLM:
         self.system_prompt = (
             "You are a helpful voice assistant. "
             "Keep your responses concise and natural "
-            "for spoken conversation."
+            "for spoken conversation. "
+            "When a user's request requires arithmetic "
+            "or numerical calculation, use the calculator "
+            "tool instead of calculating the result yourself. "
+            "Use other available tools whenever they provide "
+            "dynamic information that you cannot reliably know "
+            "from static knowledge."
         )
 
     def generate(

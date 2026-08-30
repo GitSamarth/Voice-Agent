@@ -7,7 +7,10 @@ from tts.piper import PiperTTS
 
 from agent.agent import VoiceAgent
 from agent.memory import ConversationMemory
-from agent.tools import CalculatorTool
+from agent.tools import (
+    CalculatorTool,
+    CurrentTimeTool,
+)
 
 from pysilero_vad import SileroVoiceActivityDetector
 from vad.detector import VADDetector
@@ -87,9 +90,11 @@ def main() -> None:
     # -------------------------
 
     calculator = CalculatorTool()
+    current_time = CurrentTimeTool()
 
     tools = {
         "calculator": calculator,
+        "get_current_time": current_time,
     }
 
     # -------------------------

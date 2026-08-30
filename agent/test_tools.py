@@ -1,8 +1,16 @@
-from agent.tools import CalculatorTool
+from agent.tools import (
+    CalculatorTool,
+    CurrentTimeTool,
+)
 
 
 def main():
     calculator = CalculatorTool()
+    current_time = CurrentTimeTool()
+
+    # -------------------------
+    # Calculator tests
+    # -------------------------
 
     test_expressions = [
         "25 * 48",
@@ -13,6 +21,8 @@ def main():
         "-5 + 10",
     ]
 
+    print("Calculator tests:")
+
     for expression in test_expressions:
         result = calculator.run(expression)
 
@@ -20,18 +30,48 @@ def main():
             f"{expression} = {result}"
         )
 
+    # -------------------------
+    # Security test
+    # -------------------------
+
     print("\nTesting unsafe expression...")
 
     try:
-        calculator.run("__import__('os')")
+        calculator.run(
+            "__import__('os')"
+        )
     except ValueError as exc:
         print("Blocked:", exc)
 
-    print("\nTesting tool schema...")
+    # -------------------------
+    # Calculator schema
+    # -------------------------
 
-    schema = calculator.schema()
+    print("\nCalculator schema:")
 
-    print(schema)
+    print(
+        calculator.schema()
+    )
+
+    # -------------------------
+    # Current time
+    # -------------------------
+
+    print("\nCurrent time:")
+
+    print(
+        current_time.run()
+    )
+
+    # -------------------------
+    # Current time schema
+    # -------------------------
+
+    print("\nCurrent time schema:")
+
+    print(
+        current_time.schema()
+    )
 
 
 if __name__ == "__main__":

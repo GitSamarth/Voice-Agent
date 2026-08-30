@@ -1,5 +1,6 @@
 import ast
 import operator
+from datetime import datetime
 
 
 class CalculatorTool:
@@ -106,6 +107,31 @@ class CalculatorTool:
                         }
                     },
                     "required": ["expression"],
+                },
+            },
+        }
+
+
+class CurrentTimeTool:
+    def run(self) -> str:
+        current_time = datetime.now()
+
+        return current_time.strftime(
+            "%I:%M %p"
+        )
+
+    def schema(self) -> dict:
+        return {
+            "type": "function",
+            "function": {
+                "name": "get_current_time",
+                "description": (
+                    "Get the current local time."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {},
+                    "required": [],
                 },
             },
         }
