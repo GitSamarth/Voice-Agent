@@ -3,8 +3,12 @@
 ## Responsibility:
 ## Coordinate recording, STT, memory, LLM,
 ## tool execution, TTS, and playback.
+##
+## Phase 5:
+## Measure latency of each major pipeline stage.
 
 import json
+import time
 
 
 class VoiceAgent:
@@ -29,10 +33,22 @@ class VoiceAgent:
     def run_once(self) -> bool:
 
         # -------------------------
+        # Total latency timer
+        # -------------------------
+
+        total_start = time.perf_counter()
+
+        # -------------------------
         # 1. Record
         # -------------------------
 
+        record_start = time.perf_counter()
+
         audio_file = self.recorder.record()
+
+        record_time = (
+            time.perf_counter() - record_start
+        )
 
         if audio_file is None:
             return False
@@ -41,7 +57,15 @@ class VoiceAgent:
         # 2. Speech -> Text
         # -------------------------
 
+        print("Transcribing...")
+
+        stt_start = time.perf_counter()
+
         text = self.stt.transcribe(audio_file)
+
+        stt_time = (
+            time.perf_counter() - stt_start
+        )
 
         print("You:", text)
 
@@ -61,6 +85,8 @@ class VoiceAgent:
 
         print("Thinking...")
 
+        llm_start = time.perf_counter()
+
         conversation_messages = (
             self.memory.get_messages()
         )
@@ -76,15 +102,24 @@ class VoiceAgent:
             tool_choice="auto",
         )
 
+        llm_time = (
+            time.perf_counter() - llm_start
+        )
+
         # -------------------------
-        # 5. Execute requested tools
+        # 5. Handle tool calls
         # -------------------------
+
+        tool_time = 0.0
+        final_llm_time = 0.0
 
         if response_message.tool_calls:
 
             tool_outputs = []
 
-            for tool_call in response_message.tool_calls:
+            for tool_call in (
+                response_message.tool_calls
+            ):
 
                 tool_name = (
                     tool_call.function.name
@@ -96,7 +131,6 @@ class VoiceAgent:
                         f"{tool_name}"
                     )
 
-                # Parse arguments
                 try:
                     arguments = json.loads(
                         tool_call.function.arguments
@@ -107,7 +141,12 @@ class VoiceAgent:
                         f"'{tool_name}'."
                     ) from exc
 
+                # -------------------------
                 # Execute tool
+                # -------------------------
+
+                tool_start = time.perf_counter()
+
                 tool = self.tools[tool_name]
 
                 try:
@@ -119,6 +158,11 @@ class VoiceAgent:
                         f"Tool '{tool_name}' failed: "
                         f"{exc}"
                     )
+
+                tool_time += (
+                    time.perf_counter()
+                    - tool_start
+                )
 
                 print(
                     f"Tool used: {tool_name}"
@@ -132,7 +176,7 @@ class VoiceAgent:
                 )
 
             # -------------------------
-            # 6. Build final-answer prompt
+            # Build final-answer prompt
             # -------------------------
 
             tool_result_text = "\n\n".join(
@@ -147,27 +191,37 @@ class VoiceAgent:
                 {
                     "role": "user",
                     "content": (
-                        "Answer the user's latest question "
-                        "using the tool result below.\n\n"
+                        "Answer the user's latest "
+                        "question using the tool result "
+                        "below.\n\n"
                         f"User question:\n{text}\n\n"
-                        f"Tool result:\n{tool_result_text}\n\n"
+                        f"Tool result:\n"
+                        f"{tool_result_text}\n\n"
                         "Do not call any tools. "
-                        "Give only the concise final answer "
-                        "that should be spoken to the user."
+                        "Give only the concise final "
+                        "answer that should be spoken "
+                        "to the user."
                     ),
                 }
             ]
 
             # -------------------------
-            # 7. Final answer generation
+            # Final LLM call
             # -------------------------
+
+            final_llm_start = time.perf_counter()
 
             response_message = self.llm.generate(
                 final_messages
             )
 
+            final_llm_time = (
+                time.perf_counter()
+                - final_llm_start
+            )
+
         # -------------------------
-        # 8. Final LLM response
+        # 6. Final LLM response
         # -------------------------
 
         answer = response_message.content
@@ -179,7 +233,6 @@ class VoiceAgent:
 
         answer = answer.strip()
 
-        # Store only the final answer in memory.
         self.memory.add_assistant_message(
             answer
         )
@@ -187,21 +240,72 @@ class VoiceAgent:
         print("AI:", answer)
 
         # -------------------------
-        # 9. Text -> Speech
+        # 7. Text -> Speech
         # -------------------------
+
+        tts_start = time.perf_counter()
 
         output_file = self.tts.synthesize(
             answer
         )
 
+        tts_time = (
+            time.perf_counter() - tts_start
+        )
+
         # -------------------------
-        # 10. Play response
+        # 8. Play response
         # -------------------------
 
         print("Playing response...")
 
+        playback_start = time.perf_counter()
+
         self.player.play(output_file)
 
+        playback_time = (
+            time.perf_counter()
+            - playback_start
+        )
+
         print("Done.")
+
+        # -------------------------
+        # 9. Latency report
+        # -------------------------
+
+        total_time = (
+            time.perf_counter()
+            - total_start
+        )
+
+        print()
+        print("----- Latency -----")
+        print(f"Recording:    {record_time:.2f}s")
+        print(f"STT:          {stt_time:.2f}s")
+        print(f"LLM:          {llm_time:.2f}s")
+
+        if tool_time > 0:
+            print(
+                f"Tool:         {tool_time:.2f}s"
+            )
+
+        if final_llm_time > 0:
+            print(
+                f"Final LLM:    "
+                f"{final_llm_time:.2f}s"
+            )
+
+        print(f"TTS:          {tts_time:.2f}s")
+        print(
+            f"Playback:     "
+            f"{playback_time:.2f}s"
+        )
+        print(
+            f"Total:        "
+            f"{total_time:.2f}s"
+        )
+        print("-------------------")
+        print()
 
         return True
