@@ -1,5 +1,5 @@
-##Responsibility:
-##Send text to GPT-OSS-20B and return the response.
+## Responsibility:
+## Send messages to GPT-OSS-20B and support structured tool calling.
 
 import os
 
@@ -33,9 +33,9 @@ class GroqLLM:
 
     def generate(
         self,
-        messages: list[dict[str, str]],
-    ) -> str:
-
+        messages: list[dict],
+        tools: list[dict] | None = None,
+    ):
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[
@@ -45,13 +45,8 @@ class GroqLLM:
                 },
                 *messages,
             ],
+            tools=tools,
+            tool_choice="auto" if tools else None,
         )
 
-        answer = response.choices[0].message.content
-
-        if not answer:
-            raise RuntimeError(
-                "LLM returned an empty response."
-            )
-
-        return answer.strip()
+        return response.choices[0].message

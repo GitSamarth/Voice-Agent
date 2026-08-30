@@ -4,8 +4,10 @@ from audio.player import AudioPlayer
 from stt.whisper import WhisperSTT
 from llm.groq_client import GroqLLM
 from tts.piper import PiperTTS
+
 from agent.agent import VoiceAgent
 from agent.memory import ConversationMemory
+from agent.tools import CalculatorTool
 
 from pysilero_vad import SileroVoiceActivityDetector
 from vad.detector import VADDetector
@@ -81,6 +83,16 @@ def main() -> None:
     )
 
     # -------------------------
+    # Tools
+    # -------------------------
+
+    calculator = CalculatorTool()
+
+    tools = {
+        "calculator": calculator,
+    }
+
+    # -------------------------
     # Voice Agent
     # -------------------------
 
@@ -91,9 +103,15 @@ def main() -> None:
         tts=tts,
         player=player,
         memory=memory,
+        tools=tools,
     )
 
+    # -------------------------
+    # Conversation loop
+    # -------------------------
+
     while True:
+
         if not agent.run_once():
             print("Conversation ended.")
             break
