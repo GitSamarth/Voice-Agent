@@ -1,6 +1,8 @@
 from agent.tools import (
     CalculatorTool,
     CurrentTimeTool,
+    WeatherTool,
+    WebSearchTool,
 )
 from llm.groq_client import GroqLLM
 
@@ -29,9 +31,7 @@ def test_tool_call(
     )
 
     if response.tool_calls:
-
         for tool_call in response.tool_calls:
-
             print(
                 "Tool:",
                 tool_call.function.name,
@@ -41,12 +41,8 @@ def test_tool_call(
                 "Arguments:",
                 tool_call.function.arguments,
             )
-
     else:
-        print(
-            "No tool call requested."
-        )
-
+        print("No tool call requested.")
         print(
             "Response:",
             response.content,
@@ -62,6 +58,8 @@ def main():
     tools = {
         "calculator": CalculatorTool(),
         "get_current_time": CurrentTimeTool(),
+        "get_weather": WeatherTool(),
+        "web_search": WebSearchTool(),
     }
 
     test_tool_call(
@@ -74,6 +72,18 @@ def main():
         llm,
         tools,
         "What time is it right now?",
+    )
+
+    test_tool_call(
+        llm,
+        tools,
+        "What is the weather in Patiala?",
+    )
+
+    test_tool_call(
+        llm,
+        tools,
+        "Search the web for the latest OpenAI news.",
     )
 
     test_tool_call(

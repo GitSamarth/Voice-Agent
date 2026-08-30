@@ -10,6 +10,8 @@ from agent.memory import ConversationMemory
 from agent.tools import (
     CalculatorTool,
     CurrentTimeTool,
+    WeatherTool,
+    WebSearchTool,
 )
 
 from pysilero_vad import SileroVoiceActivityDetector
@@ -91,10 +93,14 @@ def main() -> None:
 
     calculator = CalculatorTool()
     current_time = CurrentTimeTool()
+    weather = WeatherTool()
+    web_search = WebSearchTool()
 
     tools = {
         "calculator": calculator,
         "get_current_time": current_time,
+        "get_weather": weather,
+        "web_search": web_search,
     }
 
     # -------------------------

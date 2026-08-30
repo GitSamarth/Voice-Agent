@@ -1,4 +1,5 @@
 ## This is the main orchestration layer.
+##
 ## Responsibility:
 ## Coordinate recording, STT, memory, LLM,
 ## tool execution, TTS, and playback.
@@ -55,12 +56,14 @@ class VoiceAgent:
         self.memory.add_user_message(text)
 
         # -------------------------
-        # 4. Ask LLM
+        # 4. First LLM call
         # -------------------------
 
         print("Thinking...")
 
-        messages = self.memory.get_messages()
+        conversation_messages = (
+            self.memory.get_messages()
+        )
 
         tool_schemas = [
             tool.schema()
@@ -68,27 +71,32 @@ class VoiceAgent:
         ]
 
         response_message = self.llm.generate(
-            messages,
+            conversation_messages,
             tools=tool_schemas,
+            tool_choice="auto",
         )
 
         # -------------------------
-        # 5. Handle tool calls
+        # 5. Execute requested tools
         # -------------------------
 
         if response_message.tool_calls:
 
-            tool_results = []
+            tool_outputs = []
 
             for tool_call in response_message.tool_calls:
 
-                tool_name = tool_call.function.name
+                tool_name = (
+                    tool_call.function.name
+                )
 
                 if tool_name not in self.tools:
                     raise RuntimeError(
-                        f"Unknown tool requested: {tool_name}"
+                        f"Unknown tool requested: "
+                        f"{tool_name}"
                     )
 
+                # Parse arguments
                 try:
                     arguments = json.loads(
                         tool_call.function.arguments
@@ -99,6 +107,7 @@ class VoiceAgent:
                         f"'{tool_name}'."
                     ) from exc
 
+                # Execute tool
                 tool = self.tools[tool_name]
 
                 try:
@@ -111,56 +120,54 @@ class VoiceAgent:
                         f"{exc}"
                     )
 
-                tool_results.append(
+                print(
+                    f"Tool used: {tool_name}"
+                )
+
+                tool_outputs.append(
                     {
-                        "tool_call_id": tool_call.id,
-                        "role": "tool",
-                        "name": tool_name,
-                        "content": result,
+                        "tool": tool_name,
+                        "result": str(result),
                     }
                 )
 
             # -------------------------
-            # Add assistant tool-call
+            # 6. Build final-answer prompt
             # -------------------------
 
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": response_message.content,
-                    "tool_calls": [
-                        {
-                            "id": tool_call.id,
-                            "type": "function",
-                            "function": {
-                                "name": tool_call.function.name,
-                                "arguments": (
-                                    tool_call.function.arguments
-                                ),
-                            },
-                        }
-                        for tool_call in response_message.tool_calls
-                    ],
-                }
+            tool_result_text = "\n\n".join(
+                (
+                    f"Tool: {item['tool']}\n"
+                    f"Result:\n{item['result']}"
+                )
+                for item in tool_outputs
             )
 
-            # -------------------------
-            # Add tool results
-            # -------------------------
+            final_messages = [
+                {
+                    "role": "user",
+                    "content": (
+                        "Answer the user's latest question "
+                        "using the tool result below.\n\n"
+                        f"User question:\n{text}\n\n"
+                        f"Tool result:\n{tool_result_text}\n\n"
+                        "Do not call any tools. "
+                        "Give only the concise final answer "
+                        "that should be spoken to the user."
+                    ),
+                }
+            ]
 
-            messages.extend(tool_results)
-
             # -------------------------
-            # Ask LLM for final answer
+            # 7. Final answer generation
             # -------------------------
 
             response_message = self.llm.generate(
-                messages,
-                tools=tool_schemas,
+                final_messages
             )
 
         # -------------------------
-        # 6. Final LLM response
+        # 8. Final LLM response
         # -------------------------
 
         answer = response_message.content
@@ -172,6 +179,7 @@ class VoiceAgent:
 
         answer = answer.strip()
 
+        # Store only the final answer in memory.
         self.memory.add_assistant_message(
             answer
         )
@@ -179,7 +187,7 @@ class VoiceAgent:
         print("AI:", answer)
 
         # -------------------------
-        # 7. Text -> Speech
+        # 9. Text -> Speech
         # -------------------------
 
         output_file = self.tts.synthesize(
@@ -187,7 +195,7 @@ class VoiceAgent:
         )
 
         # -------------------------
-        # 8. Play response
+        # 10. Play response
         # -------------------------
 
         print("Playing response...")

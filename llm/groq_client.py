@@ -41,18 +41,29 @@ class GroqLLM:
         self,
         messages: list[dict],
         tools: list[dict] | None = None,
+        tool_choice: str | dict | None = None,
     ):
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
+        request = {
+            "model": self.model,
+            "messages": [
                 {
                     "role": "system",
                     "content": self.system_prompt,
                 },
                 *messages,
             ],
-            tools=tools,
-            tool_choice="auto" if tools else None,
+        }
+
+        if tools is not None:
+            request["tools"] = tools
+
+        if tool_choice is not None:
+            request["tool_choice"] = tool_choice
+        elif tools:
+            request["tool_choice"] = "auto"
+
+        response = self.client.chat.completions.create(
+            **request
         )
 
         return response.choices[0].message
