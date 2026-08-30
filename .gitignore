@@ -1,0 +1,18 @@
+# Virtual environment
+venv/
+
+# Environment variables / API keys
+.env
+.env.*
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Generated audio
+*.wav
+
+# Piper voice models
+voices/*.onnx
