@@ -6,6 +6,10 @@
 ##
 ## Phase 5:
 ## Measure latency of each major pipeline stage.
+##
+## Phase 6:
+## Handle failures gracefully without crashing
+## the complete voice-agent process.
 
 import json
 import time
@@ -32,23 +36,29 @@ class VoiceAgent:
 
     def run_once(self) -> bool:
 
-        # -------------------------
-        # Total latency timer
-        # -------------------------
-
         total_start = time.perf_counter()
 
         # -------------------------
         # 1. Record
         # -------------------------
 
-        record_start = time.perf_counter()
+        try:
+            record_start = time.perf_counter()
 
-        audio_file = self.recorder.record()
+            audio_file = self.recorder.record()
 
-        record_time = (
-            time.perf_counter() - record_start
-        )
+            record_time = (
+                time.perf_counter() - record_start
+            )
+
+        except Exception as exc:
+            print(
+                f"Recording error: {exc}"
+            )
+            print(
+                "Unable to record audio."
+            )
+            return True
 
         if audio_file is None:
             return False
@@ -59,13 +69,25 @@ class VoiceAgent:
 
         print("Transcribing...")
 
-        stt_start = time.perf_counter()
+        try:
+            stt_start = time.perf_counter()
 
-        text = self.stt.transcribe(audio_file)
+            text = self.stt.transcribe(
+                audio_file
+            )
 
-        stt_time = (
-            time.perf_counter() - stt_start
-        )
+            stt_time = (
+                time.perf_counter() - stt_start
+            )
+
+        except Exception as exc:
+            print(
+                f"Speech recognition error: {exc}"
+            )
+            print(
+                "I couldn't understand that."
+            )
+            return True
 
         print("You:", text)
 
@@ -85,8 +107,6 @@ class VoiceAgent:
 
         print("Thinking...")
 
-        llm_start = time.perf_counter()
-
         conversation_messages = (
             self.memory.get_messages()
         )
@@ -96,15 +116,27 @@ class VoiceAgent:
             for tool in self.tools.values()
         ]
 
-        response_message = self.llm.generate(
-            conversation_messages,
-            tools=tool_schemas,
-            tool_choice="auto",
-        )
+        try:
+            llm_start = time.perf_counter()
 
-        llm_time = (
-            time.perf_counter() - llm_start
-        )
+            response_message = self.llm.generate(
+                conversation_messages,
+                tools=tool_schemas,
+                tool_choice="auto",
+            )
+
+            llm_time = (
+                time.perf_counter() - llm_start
+            )
+
+        except Exception as exc:
+            print(
+                f"LLM error: {exc}"
+            )
+            print(
+                "Sorry, I couldn't process that request."
+            )
+            return True
 
         # -------------------------
         # 5. Handle tool calls
@@ -126,20 +158,47 @@ class VoiceAgent:
                 )
 
                 if tool_name not in self.tools:
-                    raise RuntimeError(
+                    print(
                         f"Unknown tool requested: "
                         f"{tool_name}"
                     )
+
+                    tool_outputs.append(
+                        {
+                            "tool": tool_name,
+                            "result": (
+                                f"Unknown tool: "
+                                f"{tool_name}"
+                            ),
+                        }
+                    )
+                    continue
+
+                # -------------------------
+                # Parse arguments
+                # -------------------------
 
                 try:
                     arguments = json.loads(
                         tool_call.function.arguments
                     )
-                except json.JSONDecodeError as exc:
-                    raise RuntimeError(
-                        f"Invalid arguments for tool "
-                        f"'{tool_name}'."
-                    ) from exc
+
+                except json.JSONDecodeError:
+                    print(
+                        f"Invalid arguments for "
+                        f"tool '{tool_name}'."
+                    )
+
+                    tool_outputs.append(
+                        {
+                            "tool": tool_name,
+                            "result": (
+                                "The tool received "
+                                "invalid arguments."
+                            ),
+                        }
+                    )
+                    continue
 
                 # -------------------------
                 # Execute tool
@@ -153,10 +212,19 @@ class VoiceAgent:
                     result = tool.run(
                         **arguments
                     )
+
                 except Exception as exc:
+                    print(
+                        f"Tool '{tool_name}' "
+                        f"failed: {exc}"
+                    )
+
                     result = (
-                        f"Tool '{tool_name}' failed: "
-                        f"{exc}"
+                        f"Tool '{tool_name}' "
+                        f"failed. "
+                        f"Explain to the user that "
+                        f"the requested information "
+                        f"is currently unavailable."
                     )
 
                 tool_time += (
@@ -176,7 +244,7 @@ class VoiceAgent:
                 )
 
             # -------------------------
-            # Build final-answer prompt
+            # 6. Build final-answer prompt
             # -------------------------
 
             tool_result_text = "\n\n".join(
@@ -192,8 +260,8 @@ class VoiceAgent:
                     "role": "user",
                     "content": (
                         "Answer the user's latest "
-                        "question using the tool result "
-                        "below.\n\n"
+                        "question using the tool "
+                        "result below.\n\n"
                         f"User question:\n{text}\n\n"
                         f"Tool result:\n"
                         f"{tool_result_text}\n\n"
@@ -206,30 +274,46 @@ class VoiceAgent:
             ]
 
             # -------------------------
-            # Final LLM call
+            # 7. Final LLM call
             # -------------------------
 
-            final_llm_start = time.perf_counter()
+            try:
+                final_llm_start = (
+                    time.perf_counter()
+                )
 
-            response_message = self.llm.generate(
-                final_messages
-            )
+                response_message = (
+                    self.llm.generate(
+                        final_messages
+                    )
+                )
 
-            final_llm_time = (
-                time.perf_counter()
-                - final_llm_start
-            )
+                final_llm_time = (
+                    time.perf_counter()
+                    - final_llm_start
+                )
+
+            except Exception as exc:
+                print(
+                    f"Final LLM error: {exc}"
+                )
+                print(
+                    "Sorry, I couldn't generate "
+                    "the final response."
+                )
+                return True
 
         # -------------------------
-        # 6. Final LLM response
+        # 8. Final LLM response
         # -------------------------
 
         answer = response_message.content
 
         if not answer:
-            raise RuntimeError(
+            print(
                 "LLM returned an empty response."
             )
+            return True
 
         answer = answer.strip()
 
@@ -240,38 +324,65 @@ class VoiceAgent:
         print("AI:", answer)
 
         # -------------------------
-        # 7. Text -> Speech
+        # 9. Text -> Speech
         # -------------------------
 
-        tts_start = time.perf_counter()
+        try:
+            tts_start = time.perf_counter()
 
-        output_file = self.tts.synthesize(
-            answer
-        )
+            output_file = self.tts.synthesize(
+                answer
+            )
 
-        tts_time = (
-            time.perf_counter() - tts_start
-        )
+            tts_time = (
+                time.perf_counter()
+                - tts_start
+            )
+
+        except Exception as exc:
+            print(
+                f"TTS error: {exc}"
+            )
+            print(
+                "I generated the response, "
+                "but couldn't speak it."
+            )
+            return True
 
         # -------------------------
-        # 8. Play response
+        # 10. Play response
         # -------------------------
 
         print("Playing response...")
 
-        playback_start = time.perf_counter()
+        try:
+            playback_start = (
+                time.perf_counter()
+            )
 
-        self.player.play(output_file)
+            self.player.play(
+                output_file
+            )
 
-        playback_time = (
-            time.perf_counter()
-            - playback_start
-        )
+            playback_time = (
+                time.perf_counter()
+                - playback_start
+            )
+
+        except Exception as exc:
+            print(
+                f"Playback error: {exc}"
+            )
+            print(
+                "I generated the response, "
+                "but couldn't play the audio."
+            )
+            return True
 
         print("Done.")
 
         # -------------------------
-        # 9. Latency report
+        # 11. Latency report
         # -------------------------
 
         total_time = (
@@ -281,13 +392,23 @@ class VoiceAgent:
 
         print()
         print("----- Latency -----")
-        print(f"Recording:    {record_time:.2f}s")
-        print(f"STT:          {stt_time:.2f}s")
-        print(f"LLM:          {llm_time:.2f}s")
+        print(
+            f"Recording:    "
+            f"{record_time:.2f}s"
+        )
+        print(
+            f"STT:          "
+            f"{stt_time:.2f}s"
+        )
+        print(
+            f"LLM:          "
+            f"{llm_time:.2f}s"
+        )
 
         if tool_time > 0:
             print(
-                f"Tool:         {tool_time:.2f}s"
+                f"Tool:         "
+                f"{tool_time:.2f}s"
             )
 
         if final_llm_time > 0:
@@ -296,15 +417,21 @@ class VoiceAgent:
                 f"{final_llm_time:.2f}s"
             )
 
-        print(f"TTS:          {tts_time:.2f}s")
+        print(
+            f"TTS:          "
+            f"{tts_time:.2f}s"
+        )
+
         print(
             f"Playback:     "
             f"{playback_time:.2f}s"
         )
+
         print(
             f"Total:        "
             f"{total_time:.2f}s"
         )
+
         print("-------------------")
         print()
 
